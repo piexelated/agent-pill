@@ -7,7 +7,7 @@ license = "MIT"
 icon = "robot"
 description = "Shows how many T3 Code and Orca agents are working, in the style of T3 Code's Dynamic Island."
 tags = ["ai", "developer"]
-dependencies = ["sqlite3"]
+dependencies = ["sqlite3", "curl"]
 
 [[widget]]
 id = "agents"

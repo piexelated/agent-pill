@@ -1,10 +1,12 @@
 local Pill = require("./pill.luau")
+local LinkedEnvironments = require("./linked-environments.luau")
 
 local POLL_INTERVAL_MS = 2000
 
 local T3_USERDATA_DIR = noctalia.expandPath("~/.t3/userdata")
 local SERVER_RUNTIME_PATH = T3_USERDATA_DIR .. "/server-runtime.json"
 local STATE_DATABASE_PATH = T3_USERDATA_DIR .. "/statev2.sqlite"
+local SECRETS_DIR = T3_USERDATA_DIR .. "/secrets"
 
 -- Mirrors T3 Code's AgentActivity: one row per listed thread, so subagents, side chats and
 -- workflow steps never count. A subagent's approval request or background work shows on its
@@ -65,7 +67,6 @@ local ACTIVE_THREADS_QUERY = [[
     OR thread.thread_id IN (SELECT thread_id FROM subagent_approvals)
     OR thread.thread_id IN (SELECT thread_id FROM active_runs)
     OR thread.thread_id IN (SELECT thread_id FROM background_subagents)
-  ORDER BY phase = 'working', thread.title
 ]]
 
 local pill = Pill.new({
@@ -91,26 +92,13 @@ local function isT3ServerRunning()
   return noctalia.readFile(string.format("/proc/%d/comm", runtime.pid)) ~= nil
 end
 
-local function stateFromQueryResult(result)
-  if result.exitCode ~= 0 or result.timedOut then
-    local reason = noctalia.string.trim(result.stderr)
-    return Pill.stale(reason ~= "" and reason or "sqlite3 failed")
-  end
-
-  local output = noctalia.string.trim(result.stdout)
-  if output == "" then
-    return Pill.idle()
-  end
-
-  local threads, decodeError = noctalia.json.decode(output)
-  if not threads then
-    return Pill.stale(decodeError)
-  end
-  return Pill.active(threads)
+local function finishPoll(state)
+  pollInFlight = false
+  pill.render(state)
 end
 
-local function pollActiveThreads()
-  pollInFlight = true
+-- Calls onRows with the query's rows, or with nil and why the database could not be read.
+local function queryStateDatabase(query, onRows)
   local started = noctalia.runAsync({
     "sqlite3",
     "-readonly",
@@ -118,16 +106,60 @@ local function pollActiveThreads()
     "-cmd",
     ".timeout 1000",
     STATE_DATABASE_PATH,
-    ACTIVE_THREADS_QUERY,
+    query,
   }, function(result)
-    pollInFlight = false
-    pill.render(stateFromQueryResult(result))
+    if result.exitCode ~= 0 or result.timedOut then
+      local reason = noctalia.string.trim(result.stderr)
+      onRows(nil, reason ~= "" and reason or "sqlite3 failed")
+      return
+    end
+
+    local output = noctalia.string.trim(result.stdout)
+    if output == "" then
+      onRows({})
+      return
+    end
+
+    local rows, decodeError = noctalia.json.decode(output)
+    onRows(rows, decodeError)
   end)
 
   if not started then
-    pollInFlight = false
-    pill.render(Pill.stale("sqlite3 not found"))
+    onRows(nil, "sqlite3 not found")
   end
+end
+
+local function linksFromRows(rows)
+  local links = {}
+  for _, row in rows do
+    local link = LinkedEnvironments.fromRow(row, SECRETS_DIR)
+    if link then
+      table.insert(links, link)
+    end
+  end
+  return links
+end
+
+-- Threads on linked environments carry the environment's name in the tooltip. One that cannot be
+-- read is named as unreachable instead of hiding the others.
+local function pollActiveThreads()
+  pollInFlight = true
+  queryStateDatabase(ACTIVE_THREADS_QUERY, function(localAgents, threadsFailure)
+    if not localAgents then
+      finishPoll(Pill.stale(threadsFailure))
+      return
+    end
+    queryStateDatabase(LinkedEnvironments.LINKS_QUERY, function(linkRows, linksFailure)
+      if not linkRows then
+        finishPoll(Pill.stale(linksFailure))
+        return
+      end
+      LinkedEnvironments.readActiveAgents(linksFromRows(linkRows), function(linkedAgents, unreachableLabels)
+        table.move(linkedAgents, 1, #linkedAgents, #localAgents + 1, localAgents)
+        finishPoll(Pill.active(Pill.sortedByAttention(localAgents), unreachableLabels))
+      end)
+    end)
+  end)
 end
 
 noctalia.setUpdateInterval(POLL_INTERVAL_MS)

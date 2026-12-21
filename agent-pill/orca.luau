@@ -79,16 +79,6 @@ local function collectActiveAgents(into, worktrees, serverName)
   end
 end
 
-local function sortedByAttention(agents)
-  table.sort(agents, function(left, right)
-    if (left.phase == "working") ~= (right.phase == "working") then
-      return right.phase == "working"
-    end
-    return left.title < right.title
-  end)
-  return agents
-end
-
 local function worktreePsCommand(environmentId)
   -- agent list leaves out workingMode, so the agents come from the worktree summary.
   local command = { orcaCliPath(), "worktree", "ps", "--json" }
@@ -149,7 +139,7 @@ local function pollPairedServers(localSummary)
   local unreachableServers = {}
   local pendingCount = #servers
   if pendingCount == 0 then
-    finishPoll(Pill.active(sortedByAttention(agents)))
+    finishPoll(Pill.active(Pill.sortedByAttention(agents)))
     return
   end
 
@@ -159,7 +149,7 @@ local function pollPairedServers(localSummary)
       return
     end
     table.sort(unreachableServers)
-    finishPoll(Pill.active(sortedByAttention(agents), unreachableServers))
+    finishPoll(Pill.active(Pill.sortedByAttention(agents), unreachableServers))
   end
 
   for _, server in servers do

@@ -106,6 +106,17 @@ function Pill.stale(reason)
   return { kind = "stale", reason = reason }
 end
 
+-- Puts agents that need attention first, then orders by title.
+function Pill.sortedByAttention(agents)
+  table.sort(agents, function(left, right)
+    if (left.phase == "working") ~= (right.phase == "working") then
+      return right.phase == "working"
+    end
+    return left.title < right.title
+  end)
+  return agents
+end
+
 -- agents: rows of { title, phase }, phase being working, approval or input; attention rows first.
 -- unreachableSources: names of places the agents could not be read from, listed in the tooltip.
 function Pill.active(agents, unreachableSources)
