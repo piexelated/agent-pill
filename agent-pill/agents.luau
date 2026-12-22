@@ -1,12 +1,11 @@
 local Pill = require("./pill.luau")
-local LinkedEnvironments = require("./linked-environments.luau")
+local CachedEnvironments = require("./cached-environments.luau")
 
 local POLL_INTERVAL_MS = 2000
 
 local T3_USERDATA_DIR = noctalia.expandPath("~/.t3/userdata")
 local SERVER_RUNTIME_PATH = T3_USERDATA_DIR .. "/server-runtime.json"
 local STATE_DATABASE_PATH = T3_USERDATA_DIR .. "/statev2.sqlite"
-local SECRETS_DIR = T3_USERDATA_DIR .. "/secrets"
 
 -- Mirrors T3 Code's AgentActivity: one row per listed thread, so subagents, side chats and
 -- workflow steps never count. A subagent's approval request or background work shows on its
@@ -129,36 +128,21 @@ local function queryStateDatabase(query, onRows)
   end
 end
 
-local function linksFromRows(rows)
-  local links = {}
-  for _, row in rows do
-    local link = LinkedEnvironments.fromRow(row, SECRETS_DIR)
-    if link then
-      table.insert(links, link)
-    end
-  end
-  return links
-end
-
--- Threads on linked environments carry the environment's name in the tooltip. One that cannot be
--- read is named as unreachable instead of hiding the others.
+-- Threads on other machines carry the machine's name in the tooltip.
 local function pollActiveThreads()
   pollInFlight = true
-  queryStateDatabase(ACTIVE_THREADS_QUERY, function(localAgents, threadsFailure)
-    if not localAgents then
+  queryStateDatabase(ACTIVE_THREADS_QUERY, function(agents, threadsFailure)
+    if not agents then
       finishPoll(Pill.stale(threadsFailure))
       return
     end
-    queryStateDatabase(LinkedEnvironments.LINKS_QUERY, function(linkRows, linksFailure)
-      if not linkRows then
-        finishPoll(Pill.stale(linksFailure))
-        return
-      end
-      LinkedEnvironments.readActiveAgents(linksFromRows(linkRows), function(linkedAgents, unreachableLabels)
-        table.move(linkedAgents, 1, #linkedAgents, #localAgents + 1, localAgents)
-        finishPoll(Pill.active(Pill.sortedByAttention(localAgents), unreachableLabels))
-      end)
-    end)
+    local remoteAgents, remoteFailure = CachedEnvironments.activeAgents()
+    if remoteFailure then
+      finishPoll(Pill.stale(remoteFailure))
+      return
+    end
+    table.move(remoteAgents, 1, #remoteAgents, #agents + 1, agents)
+    finishPoll(Pill.active(Pill.sortedByAttention(agents)))
   end)
 end
 

@@ -23,7 +23,7 @@ Each app gets its own pill. A pill hides when nothing is running.
 | <img src="docs/images/input.png" alt="T3 Code input pill showing 4" height="30"> | <img src="docs/images/orca-approval.png" alt="Orca approval pill showing 4" height="30"> | A thread is waiting for your answer. |
 | <img src="docs/images/out-of-date.png" alt="T3 Code out of date pill" height="30"> | <img src="docs/images/orca-out-of-date.png" alt="Orca out of date pill" height="30"> | The plugin can't read the app's state. The tooltip has the error. |
 
-The T3 Code count is the active threads in your thread list, including threads on environments you linked. Subagents, side chats and workflow steps don't count, but a subagent's approval request shows on its thread.
+The T3 Code count is the active threads in your thread list, including threads on the other machines the desktop app is connected to. Subagents, side chats and workflow steps don't count, but a subagent's approval request shows on its thread.
 
 The Orca count is the agents that are working or waiting on you. An agent that has finished its turn and only has a background task running doesn't count, the same as in Orca. Orca reports permission prompts and questions the same way, so both show as Approval.
 
@@ -31,7 +31,7 @@ Hover a pill for each agent's status.
 
 ## Install
 
-Requires Noctalia 5. The T3 Code pill needs `sqlite3` and `curl` 8.3 or newer on your `PATH`. The Orca pill needs the Orca CLI, which Orca registers itself.
+Requires Noctalia 5. The T3 Code pill needs `sqlite3`, `uv` and `git` on your `PATH`, and downloads its decoder on first run. The Orca pill needs the Orca CLI, which Orca registers itself.
 
 ```sh
 noctalia msg plugins source add agent-pill git https://github.com/piexelated/agent-pill
@@ -54,7 +54,7 @@ capsule_fill = "#000000"
 
 Each pill polls every 2 seconds, and only while its app is running.
 
-- T3 Code: one read-only query on `~/.t3/userdata/statev2.sqlite`, then one `t3_thread_list` call per linked environment, through its MCP endpoint with the link's token. Remote threads carry the environment name in the tooltip, and an environment that can't be read shows as Unreachable. The schema and the MCP tools are internal to T3 Code, so an update can break the pill.
+- T3 Code: one read-only query on `~/.t3/userdata/statev2.sqlite` for this machine. Other machines come from the desktop app's thread cache in `~/.config/t3code-v2/IndexedDB`, read every 10 seconds with [`ccl_chromium_reader`](https://github.com/cclgroupltd/ccl_chromium_reader), so they need no link or token. They count only while the desktop app is open. A machine that goes offline keeps its last known agents until it reconnects. The schema and the cache are internal to T3 Code, so an update can break the pill.
 - Orca: `orca worktree ps --json` on this machine, then once per paired Orca server it leaves out. Remote agents carry the server name in the tooltip, and a server that can't be read shows as Unreachable.
 
 ## License
