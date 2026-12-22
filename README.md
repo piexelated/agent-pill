@@ -54,7 +54,7 @@ capsule_fill = "#000000"
 
 Each pill polls every 2 seconds, and only while its app is running.
 
-- T3 Code: one read-only query on `~/.t3/userdata/statev2.sqlite` for this machine. Other machines come from the desktop app's thread cache in `~/.config/t3code-v2/IndexedDB`, read every 10 seconds with [`ccl_chromium_reader`](https://github.com/cclgroupltd/ccl_chromium_reader), so they need no link or token. They count only while the desktop app is open. A machine that goes offline keeps its last known agents until it reconnects. The schema and the cache are internal to T3 Code, so an update can break the pill.
+- T3 Code: one read-only query on `~/.t3/userdata/statev2.sqlite` for this machine. Other machines come from the desktop app's thread cache in `~/.config/t3code-v2/IndexedDB`, read every 3 seconds by a helper that stays running, using [`ccl_chromium_reader`](https://github.com/cclgroupltd/ccl_chromium_reader) and [`cramjam`](https://github.com/milesgranger/cramjam), so they need no link or token. They count only while the desktop app is open. A machine that goes offline keeps its last known agents until it reconnects. The schema and the cache are internal to T3 Code, so an update can break the pill.
 - Orca: `orca worktree ps --json` on this machine, then once per paired Orca server it leaves out. Remote agents carry the server name in the tooltip, and a server that can't be read shows as Unreachable.
 
 ## License
