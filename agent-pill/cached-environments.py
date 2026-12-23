@@ -64,11 +64,22 @@ class TableRecordCache:
     def __init__(self, parse_table):
         self._parse_table = parse_table
         self._records_by_path = {}
+        self._unread_data_prefixes = ()
 
     def records(self, table):
         if table.path not in self._records_by_path:
-            self._records_by_path[table.path] = list(self._parse_table(table))
+            self._records_by_path[table.path] = [
+                record
+                for record in self._parse_table(table)
+                if not record.user_key.startswith(self._unread_data_prefixes)
+            ]
         return self._records_by_path[table.path]
+
+    # Most of the database is chat histories, far more than the two stores the pill reads.
+    def skip_data(self, prefixes):
+        if prefixes != self._unread_data_prefixes:
+            self._unread_data_prefixes = prefixes
+            self._records_by_path.clear()
 
     def forget_deleted(self):
         for path in [path for path in self._records_by_path if not path.exists()]:
@@ -87,7 +98,8 @@ def speed_up_decoder():
 class AppCache:
     """The newest server configs and thread lists, decoding only the values that changed."""
 
-    def __init__(self):
+    def __init__(self, tables):
+        self._tables = tables
         self._decoded = {}
 
     def read(self, skipped_environment_id):
@@ -96,12 +108,22 @@ class AppCache:
             database_id = next(found for found in index.database_ids if found.name == CACHE_DATABASE)
             database = index[database_id.dbid_no]
             skipped_key = skipped_environment_id.encode("utf-16-be")
+            self._tables.skip_data(self._unread_data_prefixes(database))
             return (
                 self._latest_values(database, "server-config", skipped_key),
                 self._latest_values(database, "shell", skipped_key),
             )
         finally:
             index.close()
+
+    def _unread_data_prefixes(self, database):
+        return tuple(
+            database._raw_db.make_prefix(
+                database.db_number, database[name].object_store_id, OBJECT_STORE_DATA_INDEX
+            )
+            for name in database.object_store_names
+            if name not in ("server-config", "shell")
+        )
 
     # The decoder can only iterate every saved version of every value, so it is handed just the
     # ones to decode.
@@ -221,7 +243,7 @@ def remote_agents(cache):
 
 
 def watch(tables):
-    cache = AppCache()
+    cache = AppCache(tables)
     report = {"agents": []}
     read_signature = None
     failed_reads = 0

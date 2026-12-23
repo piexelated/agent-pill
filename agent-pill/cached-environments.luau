@@ -6,8 +6,14 @@ local CachedEnvironments = {}
 local FIRST_REPORT_TIMEOUT_SECONDS = 60
 local SILENCE_TIMEOUT_SECONDS = 15
 
-local HELPER_COMMAND =
-  string.format("exec uv run --quiet --script '%s/cached-environments.py'", noctalia.pluginDir())
+local HELPER_PATH = noctalia.pluginDir() .. "/cached-environments.py"
+-- uv only prepares the interpreter. `uv run` would stay resident beside the helper.
+local HELPER_COMMAND = string.format(
+  [[uv sync --quiet --script '%s' && exec "$(uv python find --script '%s')" -B '%s']],
+  HELPER_PATH,
+  HELPER_PATH,
+  HELPER_PATH
+)
 
 local latestAgents = {}
 local latestFailure = nil
