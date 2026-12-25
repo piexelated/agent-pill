@@ -31,7 +31,7 @@ LEVELDB_DIR = APP_DIR / "IndexedDB/t3code_app_0.indexeddb.leveldb"
 BLOB_DIR = APP_DIR / "IndexedDB/t3code_app_0.indexeddb.blob"
 LOCAL_ENVIRONMENT_ID_PATH = Path.home() / ".t3/userdata/environment-id"
 CACHE_DATABASE = "t3code:connection-runtime"
-SHELL_SCHEMA_VERSION = 3
+SUPPORTED_SHELL_SCHEMA_VERSIONS = {3, 4}
 ACTIVE_STATUSES = {"preparing", "starting", "running", "waiting"}
 REFRESH_INTERVAL_SECONDS = 3
 # The app compacts its database while we read it, so a single failed read is not reported.
@@ -221,7 +221,7 @@ def phase_of(thread, approval_roots):
 
 
 def active_agents(shell, label):
-    if shell["schemaVersion"] != SHELL_SCHEMA_VERSION:
+    if shell["schemaVersion"] not in SUPPORTED_SHELL_SCHEMA_VERSIONS:
         raise ValueError(f"T3 Code cache schema {shell['schemaVersion']} is not supported")
     threads = shell["snapshot"]["threads"]
     approval_roots = roots_with_subagent_approval(threads)
